@@ -105,3 +105,45 @@
  new MutationObserver(()=>setTimeout(inject,50)).observe(document.body,{childList:true,subtree:true});
  setTimeout(()=>{inject();bottomNav();syncNav()},500); setInterval(()=>{bottomNav();syncNav()},1000);
 })();
+// Team invite layer
+(function(){
+ const invite=()=>location.origin+location.pathname+'?team=main';
+ function panel(){
+  if(document.querySelector('#team-invite')||document.body.classList.contains('gate'))return;
+  const app=document.querySelector('#app'); if(!app)return;
+  const h1=app.querySelector('h1')?.textContent||'';
+  if(!['Settings','Overview'].includes(h1))return;
+  const d=document.createElement('div');d.id='team-invite';d.className='card pro team-invite';
+  d.innerHTML=`<h2>👥 Team Journal sharing</h2>
+  <p>Share this invite link with your team. They sign up / sign in, then tap <b>Team Journal</b> in the workspace menu — everyone sees and can add the same shared trades. Personal Journal stays private.</p>
+  <label>Invite link<input id="team-link" readonly value="${invite()}"></label>
+  <label>Invite code<input id="team-code" readonly value="MAIN"></label>
+  <div class="row" style="margin-top:10px">
+   <button class="pri" id="team-copy">Copy invite link</button>
+   <button id="team-share">Share…</button>
+   <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Join my decode Team Journal: '+invite()+' (code MAIN)')}"><button>WhatsApp</button></a>
+   <button id="team-open">Open Team Journal</button>
+  </div>
+  <ol class="mu"><li>Teammate opens invite link</li><li>Signs up with email + password (confirm email if asked)</li><li>Signs in and selects <b>Team Journal</b> workspace</li><li>Adds trades with + New trade — visible to whole team</li></ol>
+  <p class="mu">⚠️ Anyone who signs up can access the shared Team Journal, so share the link only with trusted teammates. Never share your password.</p>
+  <p id="team-msg" class="pos"></p>`;
+  app.appendChild(d);
+  const msg=t=>{const m=document.querySelector('#team-msg');if(m)m.textContent=t};
+  d.querySelector('#team-copy').onclick=async()=>{try{await navigator.clipboard.writeText(invite());msg('Invite link copied ✓')}catch(e){document.querySelector('#team-link').select();document.execCommand('copy');msg('Invite link copied ✓')}};
+  d.querySelector('#team-share').onclick=async()=>{if(navigator.share){try{await navigator.share({title:'decode Team Journal',text:'Join my decode Team Journal (code MAIN)',url:invite()})}catch(e){}}else msg('Use Copy invite link or WhatsApp.')};
+  d.querySelector('#team-open').onclick=()=>{const b=document.querySelector('#ws button[data-ws="team"]');if(b)b.click();window.scrollTo({top:0,behavior:'smooth'})};
+ }
+ function banner(){
+  if(!new URLSearchParams(location.search).has('team'))return;
+  if(document.querySelector('#team-banner'))return;
+  const app=document.querySelector('#app');if(!app)return;
+  const b=document.createElement('div');b.id='team-banner';b.className='warn';
+  b.innerHTML=document.body.classList.contains('gate')
+   ?'👥 You were invited to a <b>Team Journal</b> (code <b>MAIN</b>). Sign up / sign in below, then select <b>Team Journal</b> workspace.'
+   :'👥 Team invite accepted (code <b>MAIN</b>). Select <b>Team Journal</b> in the workspace menu to see shared trades. <button id="team-banner-open">Open Team Journal</button>';
+  app.prepend(b);
+  const o=b.querySelector('#team-banner-open');if(o)o.onclick=()=>{const x=document.querySelector('#ws button[data-ws="team"]');if(x)x.click()};
+ }
+ new MutationObserver(()=>setTimeout(()=>{panel();banner()},60)).observe(document.body,{childList:true,subtree:true});
+ setTimeout(()=>{panel();banner()},600);
+})();
