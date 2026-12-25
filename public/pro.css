@@ -1,0 +1,8 @@
+/* decode pro upgrade */
+.card{box-shadow:0 8px 24px rgba(0,0,0,.25)} .grid .card b{font-size:24px}
+.pro{margin-top:18px}.pro h2{margin-top:0}.pro .warn{background:#3a2410;border:1px solid #8a5a1d;color:#ffd9a0;padding:12px;border-radius:12px}
+.pro .ok{background:#14251a;border:1px solid #2c5a33;color:#c8f7c5;padding:12px;border-radius:12px}
+.pro input,.pro select{width:100%} .pro .out{font-size:15px;line-height:1.7}
+.pro-tools{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.pro-tools input{flex:1;min-width:180px}
+@media(max-width:700px){main{padding:14px 10px}.grid{grid-template-columns:repeat(2,1fr)}.card b{font-size:19px!important}}
+@media print{aside,.top,.pro-tools,button{display:none!important}main{margin:0!important;color:#000}body{background:#fff}.card{box-shadow:none;border-color:#ccc}}
