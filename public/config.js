@@ -3,5 +3,5 @@
 window.DECODE = {
   SUPABASE_URL: "https://boelwhoajnjqwylcjlwm.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_fNIzZ9TiF6xLA1lFLE7QQw_8rDLlyEL",
-  ADMIN_EMAILS: ["vidhuvichu@78gmail.com"] // shown as "Administrator" in the UI
+  ADMIN_EMAILS: ["vidhuvichu78@gmail.com"] // shown as "Administrator" in the UI
 };
