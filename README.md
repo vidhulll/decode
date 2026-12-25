@@ -29,3 +29,9 @@ screenshot storage and realtime sync.
 - AI features (Analyse my trades, chart zone scanner, AI insights) need a server-side call to an AI API;
   they show "AI is not available" here.
 - Automatic backups: use Supabase's backups (paid plans) and the app's CSV/JSON export.
+
+## Team Journal sharing
+1. Owner signs in, opens Settings (or Overview) → Team Journal sharing → Copy invite link.
+2. Teammate opens `https://decode-j6gn.onrender.com/?team=main`, signs up/in (invite code: MAIN).
+3. Teammate selects **Team Journal** workspace; shared trades live in `team/main/trades` and are visible/editable by all signed-in members.
+4. Personal Journal remains private per-user via RLS. Share invite only with trusted teammates.
