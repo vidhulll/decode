@@ -107,6 +107,7 @@ export function openTradeModal(trade = null) {
           <div class="seg-field full"><label>Strategy version</label><div class="seg-options">
             <label class="seg-option"><input type="radio" name="strategy_version" value="V1" ${version === 'V1' ? 'checked' : ''}><span class="v1">V1 · Primary</span></label>
             <label class="seg-option"><input type="radio" name="strategy_version" value="V2" ${version === 'V2' ? 'checked' : ''}><span class="v2">V2 · Optional CHoCH</span></label>
+            ${[['REV','Reverse'],['BRK','Breakout + Retest'],['LIQ','Liquidity Sweep'],['FVG','FVG Fill'],['PB','Trend Pullback']].map(([v,l])=>`<label class="seg-option"><input type="radio" name="strategy_version" value="${v}" ${version===v?'checked':''}><span>${v} · ${l}</span></label>`).join('')}
           </div></div>
         </div>
       </div>
