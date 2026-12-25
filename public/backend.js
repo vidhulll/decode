@@ -83,13 +83,14 @@
     '<input id="dxe" type="email" placeholder="Email" autocomplete="username">' +
     '<input id="dxp" type="password" placeholder="Password" autocomplete="current-password">' +
     '<button class="pri" data-a="dxin">Sign in</button>' +
+    '<button data-a="dxup">Sign up</button>' +
     '<button class="ghost" data-a="dxforgot">Forgot password?</button>' +
     '<span class="neg" id="dxerr"></span>';
 
   document.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     const a = b.dataset.a;
-    if (a === 'dxin' || a === 'dxforgot') {
+    if (a === 'dxin' || a === 'dxforgot' || a === 'dxup') {
       const em = (document.getElementById('dxe') || {}).value || '';
       const pw = (document.getElementById('dxp') || {}).value || '';
       const say = m => setTimeout(() => { const x = document.getElementById('dxerr'); if (x) x.textContent = m; }, 50);
@@ -97,6 +98,13 @@
       if (a === 'dxforgot') {
         const r = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin });
         return say(r.error ? r.error.message : 'Password reset email sent.');
+      }
+      if (a === 'dxup') {
+        if (!pw || pw.length < 8) return say('Password must be at least 8 characters.');
+        const r = await sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: location.origin } });
+        if (r.error) return say(r.error.message);
+        if (r.data && r.data.session) { location.reload(); return; }
+        return say('Account created. Check your email to confirm, then sign in.');
       }
       const r = await sb.auth.signInWithPassword({ email: em, password: pw });
       if (r.error) return say(r.error.message);
