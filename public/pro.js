@@ -28,7 +28,7 @@
   const limit=num(localStorage.getItem('decodeDailyLossLimit'))||0;
   if(limit>0&&net<=-limit) return `<div class="warn"><b>Daily loss limit hit:</b> today ${fmt(net)} (limit -${fmt(limit)}). Stop trading, review tomorrow.</div>`;
   if(losses>=3) return `<div class="warn"><b>Risk warning:</b> ${losses} losses today, net ${fmt(net)}. Consider stopping for the day.</div>`;
-  return `<div class="ok">Today: ${todays.length} closed · net ${fmt(net)} · ${losses} losses. ${limit?'Daily loss limit -'+fmt(limit):'Set a daily loss limit in Risk Calculator.'}</div>`;
+  return `<div class="ok">Today: ${todays.length} closed · net ${fmt(net)} · ${losses} losses. ${limit?'Daily loss limit -'+fmt(limit):''}</div>`;
  }
  const INSTRUMENTS={
   XAUUSD:{label:'XAUUSD · Gold',contract:100,pip:0.1,price:2650,lev:25,note:'1 pip = $0.10 move · 1 lot = 100 oz · pip value $10/lot'},
@@ -56,68 +56,41 @@
  }
  function riskCalc(){
   const opts=Object.entries(INSTRUMENTS).map(([k,v])=>`<option value="${k}" ${k===(localStorage.getItem('decodeInstr')||'XAUUSD')?'selected':''}>${v.label}</option>`).join('');
-  return `<div class="card pro" id="pro-risk"><h2>Lot Size Calculator <span class="mu" style="font-size:12px">FundedNext-style</span></h2>
+  return `<div class="card pro" id="pro-risk"><h2>Lot Size Calculator</h2>
   <div class="f">
+   <label>Account Balance<input id="pr-acct" type="number" step="any" value="${esc(localStorage.getItem('decodeAcct')||10000)}"></label>
+   <label>Risk Percentage<input id="pr-risk" type="number" step="any" value="${esc(localStorage.getItem('decodeRisk')||1)}"></label>
    <label>Instrument<select id="pr-instr">${opts}</select></label>
-   <label>Account currency<select id="pr-cur"><option>USD</option></select></label>
-   <label>Account balance ($)<input id="pr-acct" type="number" value="${esc(localStorage.getItem('decodeAcct')||10000)}"></label>
-   <label>Risk type<select id="pr-risktype"><option value="pct">Risk %</option><option value="amt">Risk $ amount</option></select></label>
-   <label>Risk % / $<input id="pr-risk" type="number" step="0.1" value="${esc(localStorage.getItem('decodeRisk')||1)}"></label>
-   <label>Direction<select id="pr-dir"><option>Buy</option><option>Sell</option></select></label>
-   <label>Entry price<input id="pr-entry" type="number" step="any" placeholder="Current price"></label>
-   <label>Stop loss price<input id="pr-sl" type="number" step="any" placeholder="Optional if SL pips set"></label>
-   <label>Stop loss (pips/points)<input id="pr-slpips" type="number" step="any" value="50"></label>
-   <label>Take profit (pips/points)<input id="pr-tppips" type="number" step="any" value="100"></label>
-   <label>Leverage (1:x)<input id="pr-lev" type="number" step="1"></label>
-   <label>Commission / lot round-trip ($)<input id="pr-comm" type="number" step="any" value="0"></label>
-   <label>Swap / lot / night ($)<input id="pr-swap" type="number" step="any" value="0"></label>
-   <label>Nights held<input id="pr-nights" type="number" step="1" value="0"></label>
-   <label>Daily loss limit ($)<input id="pr-dll" type="number" value="${esc(localStorage.getItem('decodeDailyLossLimit')||'')}"></label>
+   <label>Entry Price<input id="pr-entry" type="number" step="any" placeholder="Entry price"></label>
+   <label>Exit Price<input id="pr-exit" type="number" step="any" placeholder="Stop loss exit price"></label>
   </div>
-  <p class="mu" id="pr-spec"></p>
-  <button class="pri" id="pr-calc" style="min-height:44px;padding:10px 22px">Calculate</button>
+  <button class="pri" id="pr-calc" style="min-height:44px;padding:10px 22px;margin-top:10px">Calculate</button>
   <div class="out" id="pr-out" style="margin-top:12px"></div>
-  <p class="mu">Formula: <b>Lot size = Risk $ ÷ (SL pips × pip value per lot)</b>, rounded <b>down</b> to 0.01. Margin = lot × contract × price ÷ leverage. Verify contract/pip spec on your FundedNext platform — specs can differ by account model. Spread/slippage not included.</p></div>`;
+  <p class="mu">Exit Price is your stop-loss price. Lot Size = Risk Amount ÷ loss per lot, rounded down to 0.01.</p></div>`;
  }
  function calcRisk(){
   const g=id=>num(($('#'+id)||{}).value),out=$('#pr-out'); if(!out)return;
   const key=($('#pr-instr')||{}).value||'XAUUSD',spec=INSTRUMENTS[key];
   localStorage.setItem('decodeInstr',key);
-  const specEl=$('#pr-spec'); if(specEl)specEl.textContent=spec.note+' · Contract size '+spec.contract.toLocaleString()+' · Default leverage 1:'+spec.lev;
-  const levEl=$('#pr-lev'); if(levEl&&!levEl.value)levEl.value=spec.lev;
-  const acct=g('pr-acct'),risk=g('pr-risk'),type=($('#pr-risktype')||{}).value;
-  localStorage.setItem('decodeAcct',acct||'');localStorage.setItem('decodeRisk',risk||'');
-  const dll=g('pr-dll'); if(dll!=null)localStorage.setItem('decodeDailyLossLimit',dll);
-  if(!acct||!risk){out.textContent='Enter account balance and risk.';return}
-  const riskAmt=type==='amt'?risk:acct*risk/100;
-  const entry=g('pr-entry')||spec.price,sl=g('pr-sl');
-  let slPips=g('pr-slpips');
-  if(sl!=null&&g('pr-entry')!=null)slPips=Math.abs(entry-sl)/spec.pip;
-  if(!slPips||slPips<=0){out.innerHTML=`Risk amount: <b>$${fmt(riskAmt)}</b><br><span class="mu">Enter SL pips, or entry + SL price.</span>`;return}
-  const pv=pipValue(spec,entry),comm=g('pr-comm')||0;
-  const raw=riskAmt/(slPips*pv+comm);
-  const lots=Math.floor(raw*100)/100;
-  const actual=lots*(slPips*pv+comm);
-  const lev=g('pr-lev')||spec.lev;
-  const margin=lots*spec.contract*entry/lev;
-  const tpPips=g('pr-tppips');
-  const profit=tpPips?lots*tpPips*pv:null;
-  const swap=(g('pr-swap')||0)*lots*(g('pr-nights')||0);
-  out.innerHTML=`<div style="font-size:26px">Lot Size: <b class="pos">${lots.toFixed(2)}</b></div>
+  const acct=g('pr-acct'),riskPct=g('pr-risk'),entry=g('pr-entry'),exit=g('pr-exit');
+  localStorage.setItem('decodeAcct',acct||'');localStorage.setItem('decodeRisk',riskPct||'');
+  if(!acct||riskPct==null||entry==null||exit==null){out.innerHTML='<p class="mu">Enter Account Balance, Risk Percentage, Instrument, Entry Price and Exit Price.</p>';return}
+  const riskAmt=acct*riskPct/100;
+  const distance=Math.abs(entry-exit);
+  if(!distance){out.innerHTML='<p class="warn">Entry Price and Exit Price cannot be the same.</p>';return}
+  const pips=distance/spec.pip;
+  const pv=pipValue(spec,entry);
+  const lossPerLot=pips*pv;
+  const lots=Math.floor((riskAmt/lossPerLot)*100+1e-9)/100;
+  out.innerHTML=`<div style="font-size:28px">Lot Size: <b class="pos">${lots.toFixed(2)}</b></div>
    <div class="grid" style="margin-top:10px">
-    <div class="card"><span class="mu">Risk amount</span><b>$${fmt(riskAmt)}</b></div>
-    <div class="card"><span class="mu">Actual risk at ${lots.toFixed(2)} lot</span><b>$${fmt(actual)}</b></div>
-    <div class="card"><span class="mu">Pip value / lot</span><b>$${fmt(pv)}</b></div>
-    <div class="card"><span class="mu">SL distance</span><b>${fmt(slPips)} pips</b></div>
-    <div class="card"><span class="mu">Margin required (1:${lev})</span><b>$${fmt(margin)}</b></div>
-    <div class="card"><span class="mu">Position size</span><b>${fmt(lots*spec.contract)} units</b></div>
-    ${profit!=null?`<div class="card"><span class="mu">Profit at TP (${fmt(tpPips)} pips)</span><b class="pos">$${fmt(profit)}</b></div>
-    <div class="card"><span class="mu">Reward : Risk</span><b>${fmt(tpPips/slPips)}R</b></div>`:''}
-    ${swap?`<div class="card"><span class="mu">Swap estimate</span><b>$${fmt(swap)}</b></div>`:''}
+    <div class="card"><span class="mu">Risk Amount</span><b>$${fmt(riskAmt)}</b></div>
+    <div class="card"><span class="mu">Price Distance</span><b>${fmt(distance)}</b></div>
+    <div class="card"><span class="mu">Distance (pips/points)</span><b>${fmt(pips)}</b></div>
    </div>
-   ${lots<0.01?'<p class="warn">Risk too small for minimum 0.01 lot at this SL — increase risk or reduce SL.</p>':''}
-   ${margin>acct?'<p class="warn">⚠️ Margin required is more than account balance at this leverage.</p>':''}`;
+   ${lots<0.01?'<p class="warn">Risk too small for minimum 0.01 lot at this distance.</p>':''}`;
  }
+
  function inject(){
   const app=$('#app'); if(!app||document.body.classList.contains('gate'))return;
   const h1=app.querySelector('h1')?.textContent||'';
@@ -135,7 +108,7 @@
      <div class="card" style="margin-top:12px"><b style="font-size:15px">Performance by day</b>${byDay()}</div>
      ${riskCalc()}`;
     app.appendChild(d); calcRisk();
-    d.addEventListener('input',calcRisk); const cb=d.querySelector('#pr-calc'); if(cb)cb.onclick=calcRisk; const ins=d.querySelector('#pr-instr'); if(ins)ins.onchange=()=>{const s=INSTRUMENTS[ins.value]; const l=d.querySelector('#pr-lev'); if(l)l.value=s.lev; calcRisk()};
+    d.addEventListener('input',calcRisk); const cb=d.querySelector('#pr-calc'); if(cb)cb.onclick=calcRisk; const ins=d.querySelector('#pr-instr'); if(ins)ins.onchange=calcRisk;
   }
   if(h1==='Trade Journal'&&!$('#pro-tools')){
     const bar=document.createElement('div');bar.id='pro-tools';bar.className='pro-tools';
