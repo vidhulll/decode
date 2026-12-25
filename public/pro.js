@@ -55,16 +55,17 @@
   return spec.contract*spec.pip;
  }
  function riskCalc(){
-  const opts=Object.entries(INSTRUMENTS).map(([k,v])=>`<option value="${k}" ${k===(localStorage.getItem('decodeInstr')||'XAUUSD')?'selected':''}>${v.label}</option>`).join('');
+  const sel=localStorage.getItem('decodeInstr')||'XAUUSD',spec=INSTRUMENTS[sel]||INSTRUMENTS.XAUUSD;
+  const opts=Object.entries(INSTRUMENTS).map(([k,v])=>`<option value="${k}" ${k===sel?'selected':''}>${v.label}</option>`).join('');
   return `<div class="card pro" id="pro-risk"><h2>Lot Size Calculator</h2>
   <div class="f">
-   <label>Account Balance<input id="pr-acct" type="number" step="any" value="${esc(localStorage.getItem('decodeAcct')||10000)}"></label>
-   <label>Risk Percentage<input id="pr-risk" type="number" step="any" value="${esc(localStorage.getItem('decodeRisk')||1)}"></label>
+   <label>Account Balance<input id="pr-acct" type="number" inputmode="decimal" min="0" step="any" value="${esc(localStorage.getItem('decodeAcct')||10000)}"></label>
+   <label>Risk Percentage<input id="pr-risk" type="number" inputmode="decimal" min="0" step="any" value="${esc(localStorage.getItem('decodeRisk')||1)}"></label>
    <label>Instrument<select id="pr-instr">${opts}</select></label>
-   <label>Entry Price<input id="pr-entry" type="number" step="any" placeholder="Entry price"></label>
-   <label>Exit Price<input id="pr-exit" type="number" step="any" placeholder="Stop loss exit price"></label>
+   <label>Entry Price<input id="pr-entry" type="number" inputmode="decimal" min="0" step="any" placeholder="Entry price" value="${spec.price}"></label>
+   <label>Exit Price<input id="pr-exit" type="number" inputmode="decimal" min="0" step="any" placeholder="Stop loss exit price" value="${+(spec.price-spec.pip*50).toFixed(5)}"></label>
   </div>
-  <button class="pri" id="pr-calc" style="min-height:44px;padding:10px 22px;margin-top:10px">Calculate</button>
+  <button type="button" class="pri" id="pr-calc" style="min-height:44px;padding:10px 22px;margin-top:10px">Calculate</button>
   <div class="out" id="pr-out" style="margin-top:12px"></div>
   <p class="mu">Exit Price is your stop-loss price. Lot Size = Risk Amount ÷ loss per lot, rounded down to 0.01.</p></div>`;
  }
@@ -74,7 +75,10 @@
   localStorage.setItem('decodeInstr',key);
   const acct=g('pr-acct'),riskPct=g('pr-risk'),entry=g('pr-entry'),exit=g('pr-exit');
   localStorage.setItem('decodeAcct',acct||'');localStorage.setItem('decodeRisk',riskPct||'');
-  if(!acct||riskPct==null||entry==null||exit==null){out.innerHTML='<p class="mu">Enter Account Balance, Risk Percentage, Instrument, Entry Price and Exit Price.</p>';return}
+  if(acct==null||riskPct==null||entry==null||exit==null){out.innerHTML='<p class="warn">Enter Account Balance, Risk Percentage, Entry Price and Exit Price.</p>';return}
+  if(acct<=0){out.innerHTML='<p class="warn">Account Balance must be greater than 0.</p>';return}
+  if(riskPct<=0||riskPct>100){out.innerHTML='<p class="warn">Risk Percentage must be between 0 and 100 (example: 1 for 1%).</p>';return}
+  if(entry<=0||exit<=0){out.innerHTML='<p class="warn">Entry Price and Exit Price must be greater than 0.</p>';return}
   const riskAmt=acct*riskPct/100;
   const distance=Math.abs(entry-exit);
   if(!distance){out.innerHTML='<p class="warn">Entry Price and Exit Price cannot be the same.</p>';return}
@@ -108,7 +112,7 @@
      <div class="card" style="margin-top:12px"><b style="font-size:15px">Performance by day</b>${byDay()}</div>
      ${riskCalc()}`;
     app.appendChild(d); calcRisk();
-    d.addEventListener('input',calcRisk); const cb=d.querySelector('#pr-calc'); if(cb)cb.onclick=calcRisk; const ins=d.querySelector('#pr-instr'); if(ins)ins.onchange=calcRisk;
+    d.addEventListener('input',calcRisk); d.addEventListener('change',calcRisk); const cb=d.querySelector('#pr-calc'); if(cb)cb.addEventListener('click',calcRisk); const ins=d.querySelector('#pr-instr'); if(ins)ins.addEventListener('change',()=>{const s=INSTRUMENTS[ins.value]; if(s){const e=d.querySelector('#pr-entry'),x=d.querySelector('#pr-exit'); if(e)e.value=s.price; if(x)x.value=+(s.price-s.pip*50).toFixed(5);} calcRisk();});
   }
   if(h1==='Trade Journal'&&!$('#pro-tools')){
     const bar=document.createElement('div');bar.id='pro-tools';bar.className='pro-tools';
