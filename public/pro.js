@@ -94,6 +94,14 @@
     app.appendChild(d);
   }
  }
+ function bottomNav(){
+  if($('#bottomnav')||document.body.classList.contains('gate'))return;
+  const nav=document.createElement('div');nav.id='bottomnav';nav.setAttribute('aria-label','Main navigation');
+  nav.innerHTML=[['dashboard','Overview'],['journal','Journal'],['analytics','Analytics'],['settings','Settings']].map(([k,l])=>`<button data-tab="${k}">${l}</button>`).join('');
+  document.body.appendChild(nav);
+  nav.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const target=document.querySelector(`#nav button[data-tab="${b.dataset.tab}"]`);if(target)target.click();window.scrollTo({top:0,behavior:'smooth'})});
+ }
+ function syncNav(){$$('#bottomnav button').forEach(b=>b.classList.toggle('on',!!document.querySelector(`#nav button[data-tab="${b.dataset.tab}"].on`)))}
  new MutationObserver(()=>setTimeout(inject,50)).observe(document.body,{childList:true,subtree:true});
- setTimeout(inject,500);
+ setTimeout(()=>{inject();bottomNav();syncNav()},500); setInterval(()=>{bottomNav();syncNav()},1000);
 })();
