@@ -62,8 +62,8 @@
    <label>Account Balance<input id="pr-acct" type="number" inputmode="decimal" min="0" step="any" value="${esc(localStorage.getItem('decodeAcct')||10000)}"></label>
    <label>Risk Percentage<input id="pr-risk" type="number" inputmode="decimal" min="0" step="any" value="${esc(localStorage.getItem('decodeRisk')||1)}"></label>
    <label>Instrument<select id="pr-instr">${opts}</select></label>
-   <label>Entry Price<input id="pr-entry" type="number" inputmode="decimal" min="0" step="any" placeholder="Entry price" value="${spec.price}"></label>
-   <label>Exit Price<input id="pr-exit" type="number" inputmode="decimal" min="0" step="any" placeholder="Stop loss exit price" value="${+(spec.price-spec.pip*50).toFixed(5)}"></label>
+   <label>Entry Price<input id="pr-entry" type="number" inputmode="decimal" min="0" step="any" placeholder="Entry price" value="${esc(localStorage.getItem('decodeEntry')||spec.price)}"></label>
+   <label>Exit Price<input id="pr-exit" type="number" inputmode="decimal" min="0" step="any" placeholder="Stop loss exit price" value="${esc(localStorage.getItem('decodeExit')||+(spec.price-spec.pip*50).toFixed(5))}"></label>
   </div>
   <button type="button" class="pri" id="pr-calc" style="min-height:44px;padding:10px 22px;margin-top:10px">Calculate</button>
   <div class="out" id="pr-out" style="margin-top:12px"></div>
@@ -74,7 +74,9 @@
   const key=($('#pr-instr')||{}).value||'XAUUSD',spec=INSTRUMENTS[key];
   localStorage.setItem('decodeInstr',key);
   const acct=g('pr-acct'),riskPct=g('pr-risk'),entry=g('pr-entry'),exit=g('pr-exit');
-  localStorage.setItem('decodeAcct',acct||'');localStorage.setItem('decodeRisk',riskPct||'');
+  const raw=id=>{const el=$('#'+id);return el?el.value:''};
+  localStorage.setItem('decodeAcct',raw('pr-acct'));localStorage.setItem('decodeRisk',raw('pr-risk'));
+  localStorage.setItem('decodeEntry',raw('pr-entry'));localStorage.setItem('decodeExit',raw('pr-exit'));
   if(acct==null||riskPct==null||entry==null||exit==null){out.innerHTML='<p class="warn">Enter Account Balance, Risk Percentage, Entry Price and Exit Price.</p>';return}
   if(acct<=0){out.innerHTML='<p class="warn">Account Balance must be greater than 0.</p>';return}
   if(riskPct<=0||riskPct>100){out.innerHTML='<p class="warn">Risk Percentage must be between 0 and 100 (example: 1 for 1%).</p>';return}
@@ -95,7 +97,23 @@
    ${lots<0.01?'<p class="warn">Risk too small for minimum 0.01 lot at this distance.</p>':''}`;
  }
 
+
+ // BUGFIX: index.html has a global document click handler that calls render()
+ // for ANY button, rewriting #app and destroying this calculator (looks like
+ // a page refresh with cleared boxes). Intercept Calculate in capture phase
+ // before it bubbles there, and just recalculate in place.
+ document.addEventListener('click',e=>{
+  const b=e.target&&e.target.closest?e.target.closest('#pr-calc'):null;
+  if(!b)return;
+  e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+  calcRisk();
+ },true);
+ let injecting=false;
  function inject(){
+  if(injecting)return; injecting=true;
+  try{ injectOnce(); } finally { injecting=false; }
+ }
+ function injectOnce(){
   const app=$('#app'); if(!app||document.body.classList.contains('gate'))return;
   const h1=app.querySelector('h1')?.textContent||'';
   if(h1==='Overview'&&!$('#pro-dash')){
