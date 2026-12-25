@@ -41,7 +41,7 @@ export function renderShell(route) {
       </nav>
       <div class="sidebar-spacer"></div>
       <div class="side-card">
-        <div class="side-card-label">V1 / V2 playbook</div>
+        <div class="side-card-label">Strategy playbook</div>
         <div class="side-card-title">Two taps. One confirmation. Minimum 1:4.</div>
         <div class="side-card-row"><span><span class="side-card-dot"></span>Rules locked</span><span>${state.trades.length} trades</span></div>
       </div>
@@ -306,9 +306,10 @@ export function renderJournal() {
         <option value="BREAKEVEN" ${filters.result === 'BREAKEVEN' ? 'selected' : ''}>Breakeven</option>
       </select>
       <select class="select-sm" id="filter-strategy">
-        <option value="all" ${filters.strategy === 'all' ? 'selected' : ''}>V1 + V2</option>
+        <option value="all" ${filters.strategy === 'all' ? 'selected' : ''}>All strategies</option>
         <option value="V1" ${filters.strategy === 'V1' ? 'selected' : ''}>V1 only</option>
         <option value="V2" ${filters.strategy === 'V2' ? 'selected' : ''}>V2 only</option>
+        ${[['REV','Reverse'],['BRK','Breakout + Retest'],['LIQ','Liquidity Sweep'],['FVG','FVG Fill'],['PB','Trend Pullback']].map(([v,l])=>`<option value="${v}" ${filters.strategy===v?'selected':''}>${v} · ${l}</option>`).join('')}
       </select>
       <select class="select-sm" id="filter-pair">
         <option value="all" ${filters.pair === 'all' ? 'selected' : ''}>All pairs</option>
@@ -720,9 +721,9 @@ export function renderAnalytics() {
     })}
     <div class="analytics-grid">
       <section class="panel span-2">
-        <div class="panel-head"><div><div class="section-title">V1 vs V2</div><div class="section-sub">Actual results by strategy version · CHoCH is optional in V2</div></div><span class="badge ${v2.avgR > v1.avgR ? 'v2' : 'v1'}">${v2.avgR > v1.avgR ? 'V2 ahead' : 'V1 ahead'}</span></div>
+        <div class="panel-head"><div><div class="section-title">Strategy comparison</div><div class="section-sub">Actual results by strategy version · CHoCH is optional in V2</div></div><span class="badge ${v2.avgR > v1.avgR ? 'v2' : 'v1'}">${v2.avgR > v1.avgR ? 'V2 ahead' : 'V1 ahead'}</span></div>
         <div class="compare-cards">
-          ${[['V1', v1, 'Primary strategy', 'v1'], ['V2', v2, 'Optional 15M CHoCH', 'v2']].map(([version, s, subtitle, cls]) => `<div class="compare-card ${cls}">
+          ${a.strategies.map(s=>[s.version,s,({V1:'Primary strategy',V2:'Optional 15M CHoCH',REV:'Reverse',BRK:'Breakout + Retest',LIQ:'Liquidity Sweep',FVG:'FVG Fill',PB:'Trend Pullback'})[s.version]||s.version,s.version==='V1'?'v1':'v2']).map(([version, s, subtitle, cls]) => `<div class="compare-card ${cls}">
             <div class="compare-top"><div><div class="compare-title"><span class="strategy-badge ${cls}" style="width:25px;height:25px;border-radius:7px;font-size:8px">${version}</span>${subtitle}</div><div class="compare-sub">${s.trades || 0} trades · ${s.wins || 0}W ${s.losses || 0}L</div></div><span class="badge ${s.avgR >= 0 ? 'win' : 'loss'}">${fmtR(s.avgR || 0)} avg</span></div>
             <div class="compare-metrics">
               <div class="compare-metric"><div class="k">Win rate</div><div class="v">${fmtPct(s.winRate || 0)}</div></div>
@@ -990,12 +991,12 @@ export function renderSettings() {
       </div>
       <div class="stack-12">
         <section class="panel">
-          <div class="panel-head"><div><div class="section-title">Strategy contract</div><div class="section-sub">Locked to two versions only</div></div><span class="badge v1">V1 + V2</span></div>
+          <div class="panel-head"><div><div class="section-title">Strategy contract</div><div class="section-sub">V1, V2, REV, BRK, LIQ, FVG, PB</div></div><span class="badge v1">7 strategies</span></div>
           <div class="risk-rules">
             <div class="risk-rule">${icon('check', 13)}<span><strong>V1:</strong> 1H trend + Order Block, shortened 50% zone, first tap confirmation (FVG / Wick FVG / imbalance), second tap entry.</span></div>
             <div class="risk-rule">${icon('check', 13)}<span><strong>V2:</strong> Same V1 sequence with an optional 15M CHoCH check during the second tap. Used occasionally.</span></div>
             <div class="risk-rule">${icon('target', 13)}<span>Minimum planned RR is <strong>1:4</strong>. Buy uptrends, sell downtrends.</span></div>
-            <div class="risk-rule">${icon('lock', 13)}<span>No other strategy versions or unrelated strategies are supported.</span></div>
+            <div class="risk-rule">${icon('lock', 13)}<span><strong>REV</strong> Reverse · <strong>BRK</strong> Breakout+Retest · <strong>LIQ</strong> Liquidity Sweep · <strong>FVG</strong> FVG Fill · <strong>PB</strong> Trend Pullback.</span></div>
           </div>
         </section>
         <section class="panel">
