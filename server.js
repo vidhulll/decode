@@ -238,7 +238,7 @@ function normalizeTrade(body, existing = {}) {
     trade_date: String(body.trade_date || existing.trade_date || now()),
     direction,
     trend,
-    strategy_version: ['V1', 'V2'].includes(strategy) ? strategy : 'V1',
+    strategy_version: ['V1','V2','REV','BRK','LIQ','FVG','PB'].includes(strategy) ? strategy : 'V1',
     entry, sl, tp,
     lot_size: Number(body.lot_size ?? existing.lot_size ?? 0),
     risk_percent: Number(body.risk_percent ?? existing.risk_percent ?? 1),
@@ -316,7 +316,7 @@ function computeDashboard(userId, settings, trades) {
   });
   const pairStats = Object.entries(pairs).map(([pair, list]) => ({ pair, ...groupStats(list) }))
     .sort((a, b) => b.totalR - a.totalR);
-  const strategies = ['V1', 'V2'].map((version) => {
+  const strategies = ['V1','V2','REV','BRK','LIQ','FVG','PB'].map((version) => {
     const list = sorted.filter((t) => t.strategy_version === version);
     return {
       version,
@@ -367,7 +367,7 @@ function comboLabel(trade) {
 }
 
 function computeAnalytics(trades, settings) {
-  const strategies = ['V1', 'V2'].map((version) => {
+  const strategies = ['V1','V2','REV','BRK','LIQ','FVG','PB'].map((version) => {
     const list = trades.filter((t) => t.strategy_version === version);
     const stats = groupStats(list);
     const used = list.filter((t) => t.choch_used);
@@ -974,7 +974,7 @@ Return strict JSON only:
     "tp": {"status": "pass" | "fail" | "uncertain", "note": string},
     "choch_15m": {"status": "pass" | "fail" | "uncertain", "note": string}
   },
-  "strategy_followed": "V1" | "V2" | "neither" | "uncertain",
+  "strategy_followed": "V1" | "V2" | "REV" | "BRK" | "LIQ" | "FVG" | "PB" | "neither" | "uncertain",
   "opposite_trend_entry": boolean,
   "missing_confirmations": [string],
   "incorrect_entries": [string],
@@ -1036,7 +1036,7 @@ function normalizeAnalysis(input) {
   }
   return {
     observations,
-    strategy_followed: ['V1', 'V2', 'neither', 'uncertain'].includes(input?.strategy_followed) ? input.strategy_followed : 'uncertain',
+    strategy_followed: ['V1','V2','REV','BRK','LIQ','FVG','PB','neither','uncertain'].includes(input?.strategy_followed) ? input.strategy_followed : 'uncertain',
     opposite_trend_entry: !!input?.opposite_trend_entry,
     missing_confirmations: Array.isArray(input?.missing_confirmations) ? input.missing_confirmations.map(String).slice(0, 10) : [],
     incorrect_entries: Array.isArray(input?.incorrect_entries) ? input.incorrect_entries.map(String).slice(0, 10) : [],
