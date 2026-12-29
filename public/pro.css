@@ -46,3 +46,21 @@ main{width:100%;max-width:1240px;margin-left:auto;margin-right:auto}
 }
 @media print{aside,.top,#bottomnav,.pro-tools,button{display:none!important}main{margin:0!important;color:#000}body{background:#fff;padding:0}.card{box-shadow:none;border-color:#ccc}}
 .team-invite label{display:block;margin:10px 0}.team-invite input{width:100%;margin-top:4px}.team-invite ol{line-height:1.7;padding-left:20px}
+
+/* bugfix 2026-12-29: drawer/nav/banner/table */
+.scroll-hint{display:none;margin:0 0 6px}
+.trade-wrap{position:relative;scrollbar-width:thin}
+.trade-actions{white-space:nowrap}
+.trade-actions button{min-height:40px}
+#team-banner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#3a2410;border:1px solid #8a5a1d;color:#ffd9a0;padding:12px;border-radius:12px;margin-bottom:12px}
+#team-banner-close{margin-left:auto;min-width:44px;font-size:20px;line-height:1}
+@media(max-width:900px){
+ aside{z-index:60;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+ body.open .scrim{z-index:55}
+ .me{padding-bottom:12px}
+ main{padding-bottom:calc(116px + env(safe-area-inset-bottom,0px))!important}
+ body{padding-bottom:0}
+ .scroll-hint{display:block}
+ .trade-wrap table th:last-child,.trade-wrap table td:last-child{position:sticky;right:0;background:var(--sf);box-shadow:-8px 0 12px rgba(0,0,0,.35);z-index:2}
+ .wrap{-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+}

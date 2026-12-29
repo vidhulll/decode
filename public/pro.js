@@ -134,15 +134,16 @@
   }
   if(h1==='Trade Journal'&&!$('#pro-tools')){
     const bar=document.createElement('div');bar.id='pro-tools';bar.className='pro-tools';
-    bar.innerHTML=`<input id="pro-search" placeholder="Search pair, result, quality, date, ID…">
-     <select id="pro-result"><option value="">All results</option><option>Win</option><option>Loss</option><option>Breakeven</option><option>Open</option></select>
+    const saved=window.__proSearch||{q:'',r:''};
+    bar.innerHTML=`<input id="pro-search" placeholder="Search pair, result, quality, date, ID…" value="${esc(saved.q)}">
+     <select id="pro-result"><option value="">All results</option>${['Win','Loss','Breakeven','Open'].map(x=>`<option ${saved.r===x?'selected':''}>${x}</option>`).join('')}</select>
      <button id="pro-print">Print / PDF</button>`;
     const h2=[...app.querySelectorAll('h2')].find(x=>x.textContent==='Trades');
     if(h2)h2.after(bar); else app.prepend(bar);
-    const filter=()=>{const q=($('#pro-search').value||'').toLowerCase(),r=$('#pro-result').value;
+    const filter=()=>{window.__proSearch={q:$('#pro-search').value||'',r:$('#pro-result').value};const q=window.__proSearch.q.toLowerCase(),r=window.__proSearch.r;
       $$('#app table tr').slice(1).forEach(tr=>{const tx=tr.textContent.toLowerCase();
         tr.style.display=(!q||tx.includes(q))&&(!r||tx.includes(r.toLowerCase()))?'':'none'})};
-    bar.addEventListener('input',filter);bar.addEventListener('change',filter);
+    bar.addEventListener('input',filter);bar.addEventListener('change',filter);if(saved.q||saved.r)filter();
     $('#pro-print').onclick=()=>window.print();
   }
   if(h1==='Strategy Analytics'&&!$('#pro-analytics')){
@@ -156,10 +157,11 @@
   const nav=document.createElement('div');nav.id='bottomnav';nav.setAttribute('aria-label','Main navigation');
   nav.innerHTML=[['dashboard','Overview'],['journal','Journal'],['analytics','Analytics'],['settings','Settings']].map(([k,l])=>`<button data-tab="${k}">${l}</button>`).join('');
   document.body.appendChild(nav);
-  nav.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const target=document.querySelector(`#nav button[data-tab="${b.dataset.tab}"]`);if(target)target.click();window.scrollTo({top:0,behavior:'smooth'})});
+  nav.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$$('#bottomnav button').forEach(x=>x.classList.toggle('on',x===b));document.body.classList.remove('open');const target=document.querySelector(`#nav button[data-tab="${b.dataset.tab}"]`);if(target)target.click();setTimeout(syncNav,0);window.scrollTo({top:0,behavior:'smooth'})});
  }
- function syncNav(){$$('#bottomnav button').forEach(b=>b.classList.toggle('on',!!document.querySelector(`#nav button[data-tab="${b.dataset.tab}"].on`)))}
- new MutationObserver(()=>setTimeout(inject,50)).observe(document.body,{childList:true,subtree:true});
+ function syncNav(){const h1=document.querySelector('#app h1')?.textContent||'';const byH1={'Overview':'dashboard','Trade Journal':'journal','Strategy Analytics':'analytics','Settings':'settings'}[h1];$$('#bottomnav button').forEach(b=>b.classList.toggle('on',byH1?b.dataset.tab===byH1:!!document.querySelector(`#nav button[data-tab="${b.dataset.tab}"].on`)))}
+ new MutationObserver(()=>setTimeout(()=>{inject();bottomNav();syncNav()},50)).observe(document.body,{childList:true,subtree:true});
+ document.addEventListener('click',()=>setTimeout(syncNav,0),true);
  setTimeout(()=>{inject();bottomNav();syncNav()},500); setInterval(()=>{bottomNav();syncNav()},1000);
 })();
 // Team invite layer
@@ -192,14 +194,20 @@
  }
  function banner(){
   if(!new URLSearchParams(location.search).has('team'))return;
-  if(document.querySelector('#team-banner'))return;
+  try{if(sessionStorage.getItem('decodeTeamBannerDismissed'))return}catch(e){}
+  const inTeam=typeof S!=='undefined'&&!S.gate&&S.ws==='team';
+  const old=document.querySelector('#team-banner');if(inTeam){if(old)old.remove();return}
+  if(old)return;
   const app=document.querySelector('#app');if(!app)return;
   const b=document.createElement('div');b.id='team-banner';b.className='warn';
   b.innerHTML=document.body.classList.contains('gate')
    ?'👥 You were invited to a <b>Team Journal</b> (code <b>MAIN</b>). Sign up / sign in below, then select <b>Team Journal</b> workspace.'
    :'👥 Team invite accepted (code <b>MAIN</b>). Select <b>Team Journal</b> in the workspace menu to see shared trades. <button id="team-banner-open">Open Team Journal</button>';
+  b.innerHTML+=' <button id="team-banner-close" aria-label="Dismiss" title="Dismiss">×</button>';
   app.prepend(b);
-  const o=b.querySelector('#team-banner-open');if(o)o.onclick=()=>{const x=document.querySelector('#ws button[data-ws="team"]');if(x)x.click()};
+  const dismiss=()=>{try{sessionStorage.setItem('decodeTeamBannerDismissed','1')}catch(e){}b.remove()};
+  const c=b.querySelector('#team-banner-close');if(c)c.onclick=dismiss;
+  const o=b.querySelector('#team-banner-open');if(o)o.onclick=()=>{dismiss();const x=document.querySelector('#ws button[data-ws="team"]');if(x)x.click()};
  }
  new MutationObserver(()=>setTimeout(()=>{panel();banner()},60)).observe(document.body,{childList:true,subtree:true});
  setTimeout(()=>{panel();banner()},600);
