@@ -396,29 +396,37 @@
  }
  async function loadPrices(force){
   if(busy||(!force&&Date.now()-at<40000))return; busy=true; at=Date.now();
-  const out={};
-  try{
-   const rs=await Promise.all(['BTCUSDT','ETHUSDT'].map(s=>fetch('https://data-api.binance.vision/api/v3/ticker/24hr?symbol='+s+'&_='+Date.now(),{cache:'no-store'}).then(r=>r.json())));
-   rs.forEach((j,i)=>{out[i?'ETH':'BTC']={p:parseFloat(j.lastPrice),c:parseFloat(j.priceChangePercent)}});
-  }catch(e){}
-  try{
-   const rs=await Promise.all(['XAU','XAG'].map(s=>fetch('https://api.gold-api.com/price/'+s+'?_='+Date.now(),{cache:'no-store'}).then(r=>r.json())));
-   rs.forEach((j,i)=>{out[i?'XAG':'XAU']={p:parseFloat(j.price)}});
-  }catch(e){}
-  try{
-   const j=await fetch('https://open.er-api.com/v6/latest/USD?_='+Date.now(),{cache:'no-store'}).then(r=>r.json());
-   if(j&&j.rates){out.FX={eur:1/j.rates.EUR,gbp:1/j.rates.GBP,jpy:j.rates.JPY,inr:j.rates.INR}}
-  }catch(e){}
+  const out={},errs={};
+  // NOTE: no cache-bust query params — Binance rejects unknown params (400)
+  // and gold-api 404s with them. cache:'no-store' is enough.
+  const getJSON=async url=>{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
+  const num=v=>{const n=parseFloat(v);return isFinite(n)&&n>0?n:null};
+  const jobs=[
+   ...['BTC','ETH'].map(k=>({k,run:async()=>{const j=await getJSON('https://data-api.binance.vision/api/v3/ticker/24hr?symbol='+k+'USDT');const p=num(j&&j.lastPrice);if(!p)throw new Error('bad price');return{p,c:parseFloat(j.priceChangePercent)}}})),
+   ...['XAU','XAG'].map(k=>({k,run:async()=>{const j=await getJSON('https://api.gold-api.com/price/'+k);const p=num(j&&j.price);if(!p)throw new Error('bad price');return{p}}})),
+   {k:'FX',run:async()=>{const j=await getJSON('https://open.er-api.com/v6/latest/USD');if(!j||!j.rates||!num(j.rates.EUR))throw new Error('bad rates');return{eur:1/j.rates.EUR,gbp:1/j.rates.GBP,jpy:j.rates.JPY,inr:j.rates.INR}}}
+  ];
+  const settled=await Promise.allSettled(jobs.map(j=>j.run()));
+  settled.forEach((s,i)=>{if(s.status==='fulfilled')out[jobs[i].k]=s.value;else errs[jobs[i].k]=(s.reason&&s.reason.message)||'feed error'});
+  // Crypto fallback: CoinGecko if Binance failed for either coin.
+  if(!out.BTC||!out.ETH){
+   try{
+    const j=await getJSON('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=usd&include_24hr_change=true');
+    if(!out.BTC&&num(j&&j.bitcoin&&j.bitcoin.usd)){out.BTC={p:j.bitcoin.usd,c:j.bitcoin.usd_24h_change};delete errs.BTC}
+    if(!out.ETH&&num(j&&j.ethereum&&j.ethereum.usd)){out.ETH={p:j.ethereum.usd,c:j.ethereum.usd_24h_change};delete errs.ETH}
+   }catch(e){}
+  }
+  const errSub=k=>errs[k]?'feed error ('+errs[k]+') — retrying':null;
   const pct=v=>v==null||!isFinite(v)?'live':(v>=0?'+':'')+v.toFixed(2)+'% 24h · live';
   const html=[
-   cell('BTCUSD',money(out.BTC?.p,0),pct(out.BTC?.c),(out.BTC?.c??0)>=0?'pos':'neg'),
-   cell('ETHUSD',money(out.ETH?.p,0),pct(out.ETH?.c),(out.ETH?.c??0)>=0?'pos':'neg'),
-   cell('XAUUSD Gold',money(out.XAU?.p),'indicative'),
-   cell('XAGUSD Silver',money(out.XAG?.p),'indicative'),
-   cell('EURUSD',out.FX?out.FX.eur.toFixed(4):'–','daily reference'),
-   cell('GBPUSD',out.FX?out.FX.gbp.toFixed(4):'–','daily reference'),
-   cell('USDJPY',out.FX?out.FX.jpy.toFixed(2):'–','daily reference'),
-   cell('USDINR',out.FX?'₹'+out.FX.inr.toFixed(2):'–','daily reference')
+   cell('BTCUSD',money(out.BTC?.p,0),errSub('BTC')||pct(out.BTC?.c),(out.BTC?.c??0)>=0?'pos':'neg'),
+   cell('ETHUSD',money(out.ETH?.p,0),errSub('ETH')||pct(out.ETH?.c),(out.ETH?.c??0)>=0?'pos':'neg'),
+   cell('XAUUSD Gold',money(out.XAU?.p),errSub('XAU')||'indicative'),
+   cell('XAGUSD Silver',money(out.XAG?.p),errSub('XAG')||'indicative'),
+   cell('EURUSD',out.FX?out.FX.eur.toFixed(4):'–',errSub('FX')||'daily reference'),
+   cell('GBPUSD',out.FX?out.FX.gbp.toFixed(4):'–',errSub('FX')||'daily reference'),
+   cell('USDJPY',out.FX?out.FX.jpy.toFixed(2):'–',errSub('FX')||'daily reference'),
+   cell('USDINR',out.FX?'₹'+out.FX.inr.toFixed(2):'–',errSub('FX')||'daily reference')
   ].join('');
   cache={html,at:ist()};
   document.querySelectorAll('#price-grid').forEach(g=>g.innerHTML=html);
