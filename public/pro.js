@@ -109,6 +109,7 @@
   calcRisk();
  },true);
  let injecting=false;
+
  function inject(){
   if(injecting)return; injecting=true;
   try{ injectOnce(); } finally { injecting=false; }
@@ -155,11 +156,11 @@
  function bottomNav(){
   if($('#bottomnav')||document.body.classList.contains('gate'))return;
   const nav=document.createElement('div');nav.id='bottomnav';nav.setAttribute('aria-label','Main navigation');
-  nav.innerHTML=[['dashboard','Overview'],['journal','Journal'],['analytics','Analytics'],['settings','Settings']].map(([k,l])=>`<button data-tab="${k}">${l}</button>`).join('');
+  nav.innerHTML=[['dashboard','Overview'],['journal','Journal'],['analytics','Analytics'],['news','News'],['settings','Settings']].map(([k,l])=>`<button data-tab="${k}">${l}</button>`).join('');
   document.body.appendChild(nav);
   nav.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$$('#bottomnav button').forEach(x=>x.classList.toggle('on',x===b));document.body.classList.remove('open');const target=document.querySelector(`#nav button[data-tab="${b.dataset.tab}"]`);if(target)target.click();setTimeout(syncNav,0);window.scrollTo({top:0,behavior:'smooth'})});
  }
- function syncNav(){const h1=document.querySelector('#app h1')?.textContent||'';const byH1={'Overview':'dashboard','Trade Journal':'journal','Strategy Analytics':'analytics','Settings':'settings'}[h1];$$('#bottomnav button').forEach(b=>b.classList.toggle('on',byH1?b.dataset.tab===byH1:!!document.querySelector(`#nav button[data-tab="${b.dataset.tab}"].on`)))}
+ function syncNav(){const h1=document.querySelector('#app h1')?.textContent||'';const byH1={'Overview':'dashboard','Trade Journal':'journal','Strategy Analytics':'analytics','News':'news','Settings':'settings'}[h1];$$('#bottomnav button').forEach(b=>b.classList.toggle('on',byH1?b.dataset.tab===byH1:!!document.querySelector(`#nav button[data-tab="${b.dataset.tab}"].on`)))}
  new MutationObserver(()=>setTimeout(()=>{inject();bottomNav();syncNav()},50)).observe(document.body,{childList:true,subtree:true});
  document.addEventListener('click',()=>setTimeout(syncNav,0),true);
  setTimeout(()=>{inject();bottomNav();syncNav()},500); setInterval(()=>{bottomNav();syncNav()},1000);
@@ -289,9 +290,6 @@
   <div class="f" style="margin-top:8px"><label>Pair<input id="al-pair" placeholder="XAUUSD"></label><label>Price<input id="al-price" type="number" step="any" placeholder="2650"></label><label>Note<input id="al-note" placeholder="Breakout"></label></div>
   <button type="button" class="pri" data-pro="addalert" style="margin-top:8px">Save alert</button></div>`;
  }
- function news(){
-  return `<div class="card"><b style="font-size:15px">News calendar</b><p class="mu">Check high-impact (red) news before trading. Times on these sites — set timezone to IST.</p><div class="row"><a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener"><button type="button">Forex Factory</button></a><a href="https://www.investing.com/economic-calendar/" target="_blank" rel="noopener"><button type="button">Investing.com</button></a></div></div>`;
- }
  function funded(){
   if(typeof S==='undefined'||S.ws!=='personal'||!S.accts||!S.accts.length)return '';
   const rows=S.accts.map(a=>{
@@ -304,7 +302,7 @@
  function extraHTML(){
   return `<h2>Insights</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">${weekReport()}${riskWarn()}${goal()}${streaks()}</div>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-top:12px">${groupTable('Session stats','session')}${groupTable('Emotion stats','emotion')}${groupTable('Mistake tags','mistakeTag',mistakeOf)}</div>
-  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-top:12px">${review()}${leaderboard()}${news()}${alerts()}</div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-top:12px">${review()}${leaderboard()}${alerts()}</div>
   <div class="row" style="margin-top:12px"><button type="button" data-pro="print">Export / Print PDF</button><span class="mu">Opens print — choose “Save as PDF”.</span></div>`;
  }
  function formTags(){
@@ -316,10 +314,41 @@
    <label>Mistake tag<select id="mistakeTag">${MISTAKES.map(x=>`<option ${t.mistakeTag===x?'selected':''}>${x}</option>`).join('')}</select></label></div>`;
   const review=$('#mistakes').closest('fieldset');if(review)review.after(fs);
  }
+
+ // Live headlines: public RSS via rss2json, fallback allorigins XML, then links.
+ let feedBusy=false,feedAt=0;
+ async function loadFeed(){
+  const box=$('#news-feed');if(!box||feedBusy||Date.now()-feedAt<55000)return;feedBusy=true;feedAt=Date.now();
+  const sources=[['ForexLive','https://www.forexlive.com/feed/news'],['Investing.com','https://www.investing.com/rss/news_25.rss']];
+  const ist=d=>new Date(d).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true});
+  const render=(name,items)=>{
+   box.innerHTML=`<p class="mu">Source: ${esc(name)} RSS · updated ${ist(Date.now())} IST · auto-refresh every 5 min · headlines open on the source site</p>`+
+    items.slice(0,8).map(i=>`<a class="news-item" href="${esc(i.link)}" target="_blank" rel="noopener"><b>${esc(i.title)}</b><span class="mu">${i.date?ist(i.date)+' IST':''}</span></a>`).join('');
+  };
+  for(const [name,url] of sources){
+   try{
+    const r=await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(url)+'&_='+Date.now(),{cache:'no-store'});
+    const j=await r.json();
+    if(j.status==='ok'&&j.items&&j.items.length){render(name,j.items.map(i=>({title:i.title,link:i.link,date:i.pubDate})));feedBusy=false;return}
+   }catch(e){}
+  }
+  for(const [name,url] of sources){
+   try{
+    const r=await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(url)+'&_='+Date.now(),{cache:'no-store'});
+    const xml=new DOMParser().parseFromString(await r.text(),'text/xml');
+    const items=[...xml.querySelectorAll('item')].map(i=>({title:i.querySelector('title')?.textContent||'',link:i.querySelector('link')?.textContent||'',date:i.querySelector('pubDate')?.textContent||''})).filter(i=>i.title&&i.link);
+    if(items.length){render(name,items);feedBusy=false;return}
+   }catch(e){}
+  }
+  box.innerHTML='<p class="mu">Live headlines could not load here (feed blocked or offline). Use the Forex Factory / Investing.com cards above — they always work.</p>';
+  feedBusy=false;
+ }
+ setInterval(()=>{if(document.querySelector('#app h1')?.textContent==='News')loadFeed()},5*60*1000);
  function inject(){
   const app=$('#app');if(!app||document.body.classList.contains('gate'))return;
   const h1=app.querySelector('h1')?.textContent||'';
   formTags();
+  if(h1==='News')loadFeed();
   if(h1==='Overview'&&!$('#pro-extra')){const d=document.createElement('div');d.id='pro-extra';d.className='pro';d.innerHTML=extraHTML();app.appendChild(d)}
   if(h1==='Strategy Analytics'&&!$('#pro-extra')){const d=document.createElement('div');d.id='pro-extra';d.className='pro';d.innerHTML=extraHTML();app.appendChild(d)}
   if(h1==='Settings'&&!$('#pro-funded')){const h=funded();if(h){const d=document.createElement('div');d.innerHTML=h;app.appendChild(d.firstChild)}}
