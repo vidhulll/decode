@@ -184,7 +184,7 @@
    <button id="team-open">Open Team Journal</button>
   </div>
   <ol class="mu"><li>Teammate opens invite link</li><li>Signs up with email + password (confirm email if asked)</li><li>Signs in and selects <b>Team Journal</b> workspace</li><li>Adds trades with + New trade — visible to whole team</li></ol>
-  <p class="mu">⚠️ Anyone who signs up can access the shared Team Journal, so share the link only with trusted teammates. Never share your password.</p>
+  <p class="mu">Team access is allowlist-only: a teammate must sign up first, then the owner adds their email in Supabase (team_members). Never share your password.</p>
   <p id="team-msg" class="pos"></p>`;
   app.appendChild(d);
   const msg=t=>{const m=document.querySelector('#team-msg');if(m)m.textContent=t};
@@ -211,4 +211,141 @@
  }
  new MutationObserver(()=>setTimeout(()=>{panel();banner()},60)).observe(document.body,{childList:true,subtree:true});
  setTimeout(()=>{panel();banner()},600);
+})();
+
+// Improvements 2027-01-02: weekly report, mistake/emotion tags, risk, goal,
+// streaks, session stats, leaderboard, news links, local price alerts,
+// rule-based review, funded tracker (Settings only), print/PDF.
+(function(){
+ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+ const num=v=>{const x=parseFloat(v);return isFinite(x)?x:null};
+ const fmt=v=>v==null||!isFinite(v)?'–':(Math.round(v*100)/100).toLocaleString();
+ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const EMOTIONS=['Not recorded','Calm','Confident','Fearful','Greedy','Frustrated','Bored','Rushed'];
+ const MISTAKES=['None','FOMO','Revenge','Overtrading','Early entry','Late entry','Moved SL','Oversized','News trade','No confirmation','Other'];
+ const all=()=>{try{return trades()}catch(e){return[]}};
+ const closed=()=>all().filter(t=>t.result&&t.result!=='Open'&&(t.date||'')).sort((a,b)=>a.date<b.date?-1:1);
+ const pl=t=>num(t.pnl)??((num(t.r)??0)*(num(t.riskAmt)??0));
+ const sumR=ts=>ts.reduce((a,t)=>a+(num(t.r)??0),0);
+ const winPct=ts=>ts.length?fmt(ts.filter(t=>t.result==='Win').length/ts.length*100)+'%':'–';
+ const dayMs=864e5, dstr=d=>d.toISOString().slice(0,10);
+ function weekReport(){
+  const now=Date.now(),c=closed();
+  const cur=c.filter(t=>now-new Date(t.date)<7*dayMs),prev=c.filter(t=>{const a=now-new Date(t.date);return a>=7*dayMs&&a<14*dayMs});
+  const row=(l,ts)=>`<tr><td>${l}</td><td>${ts.length}</td><td>${winPct(ts)}</td><td class="${sumR(ts)>=0?'pos':'neg'}">${fmt(sumR(ts))}R</td><td class="${ts.reduce((a,t)=>a+pl(t),0)>=0?'pos':'neg'}">${fmt(ts.reduce((a,t)=>a+pl(t),0))}</td></tr>`;
+  return `<div class="card"><b style="font-size:15px">Weekly report</b><div class="wrap"><table><tr><th>Period</th><th>Closed</th><th>Win rate</th><th>Net R</th><th>Net P&L</th></tr>${row('Last 7 days',cur)}${row('Previous 7 days',prev)}</table></div></div>`;
+ }
+ function groupTable(title,key,fallback){
+  const m={};closed().forEach(t=>{let v=t[key];if(!v&&fallback)v=fallback(t);v=v||'Not recorded';(m[v]=m[v]||[]).push(t)});
+  const rows=Object.entries(m).sort((a,b)=>sumR(b[1])-sumR(a[1])).map(([v,ts])=>`<tr><td>${esc(v)}</td><td>${ts.length}</td><td>${winPct(ts)}</td><td class="${sumR(ts)>=0?'pos':'neg'}">${fmt(sumR(ts))}R</td><td>${fmt(ts.reduce((a,t)=>a+pl(t),0))}</td></tr>`).join('');
+  return `<div class="card"><b style="font-size:15px">${title}</b>${rows?`<div class="wrap"><table><tr><th>${title.split(' ')[0]}</th><th>Closed</th><th>Win rate</th><th>Net R</th><th>Net P&L</th></tr>${rows}</table></div>`:'<p class="mu">No closed trades yet.</p>'}</div>`;
+ }
+ const mistakeOf=t=>{const txt=((t.mistakes||'')+' '+(t.violations||'')).toLowerCase();const hit=MISTAKES.slice(1).find(x=>txt.includes(x.toLowerCase().split(' ')[0]));return hit||'None recorded'};
+ function streaks(){
+  const c=closed();let cur=0,curKind='–',best=0,run=0;
+  for(let i=c.length-1;i>=0;i--){if(i===c.length-1){curKind=c[i].result;cur=1}else if(c[i].result===curKind)cur++;else break}
+  c.forEach(t=>{run=t.result==='Win'?run+1:0;best=Math.max(best,run)});
+  const days=new Set(c.map(t=>t.date.slice(0,10)));let journal=0;for(let i=0;i<7;i++){if(days.has(dstr(new Date(Date.now()-i*dayMs))))journal++}
+  return `<div class="card"><b style="font-size:15px">Streaks</b><p>Current: <b>${c.length?cur+' × '+esc(curKind):'–'}</b> · Best win streak: <b>${best}</b> · Traded ${journal}/7 last days</p></div>`;
+ }
+ function goal(){
+  const target=num(localStorage.getItem('decodeGoalR'))||10,pre=dstr(new Date()).slice(0,7);
+  const got=sumR(closed().filter(t=>t.date.slice(0,7)===pre)),pct=Math.max(0,Math.min(100,target?got/target*100:0));
+  return `<div class="card"><b style="font-size:15px">Monthly goal</b><p>${fmt(got)}R of ${fmt(target)}R this month (${fmt(pct)}%)</p><div class="bt"><div class="bf" style="width:${pct}%"></div></div><label style="margin-top:8px">Goal (R / month)<input id="pro-goal" type="number" step="any" min="1" value="${esc(target)}"></label></div>`;
+ }
+ function riskWarn(){
+  const today=dstr(new Date()),c=closed(),td=c.filter(t=>t.date.slice(0,10)===today);
+  const net=td.reduce((a,t)=>a+pl(t),0),losses=td.filter(t=>t.result==='Loss').length;
+  const limit=num(localStorage.getItem('decodeDailyLossLimit'))||0;
+  const open=all().filter(t=>!t.result||t.result==='Open'),bigRisk=open.filter(t=>(num(t.riskPct)??0)>2);
+  let msg='';
+  if(limit>0&&net<=-limit)msg=`Daily loss limit hit (${fmt(net)}). Stop trading today.`;
+  else if(losses>=3)msg=`${losses} losses today. Consider stopping.`;
+  else if(bigRisk.length)msg=`${bigRisk.length} open trade(s) risking over 2%. Check size.`;
+  return `<div class="card"><b style="font-size:15px">Risk check</b>${msg?`<div class="warn">${esc(msg)}</div>`:`<div class="ok">Today: ${td.length} closed · net ${fmt(net)} · ${losses} losses · ${open.length} open. No risk warning.</div>`}<label style="margin-top:8px">Daily loss limit ($, 0 = off)<input id="pro-dlimit" type="number" step="any" min="0" value="${esc(limit)}"></label></div>`;
+ }
+ function review(){
+  const c=closed();if(c.length<3)return `<div class="card"><b style="font-size:15px">Smart review</b><p class="mu">Close at least 3 trades for a rule-based review. This is simple rules on your data, not an AI model.</p></div>`;
+  const by=(fn)=>{const m={};c.forEach(t=>{const v=fn(t);(m[v]=m[v]||[]).push(t)});return Object.entries(m).filter(([,ts])=>ts.length>=2).sort((a,b)=>sumR(b[1])/b[1].length-sumR(a[1])/a[1].length)};
+  const ses=by(t=>t.session||'Not recorded'),emo=by(t=>t.emotion||'Not recorded'),mis=by(t=>t.mistakeTag||mistakeOf(t));
+  const pts=[`Overall: ${c.length} closed, ${winPct(c)} wins, ${fmt(sumR(c))}R net, avg ${fmt(sumR(c)/c.length)}R/trade.`];
+  if(ses.length)pts.push(`Best session: ${ses[0][0]} (${fmt(sumR(ses[0][1]))}R, ${ses[0][1].length} trades). Weakest: ${ses[ses.length-1][0]} (${fmt(sumR(ses[ses.length-1][1]))}R).`);
+  if(emo.length>1)pts.push(`Emotion: best when ${emo[0][0]}, weakest when ${emo[emo.length-1][0]}.`);
+  const badMis=mis.filter(([v])=>v!=='None'&&v!=='None recorded').sort((a,b)=>sumR(a[1])-sumR(b[1]))[0];
+  if(badMis)pts.push(`Most costly mistake tag: ${badMis[0]} (${fmt(sumR(badMis[1]))}R over ${badMis[1].length} trades). Fix this first.`);
+  else pts.push('No mistake tags recorded yet — tag mistakes in the trade form so patterns show here.');
+  return `<div class="card"><b style="font-size:15px">Smart review</b><p class="mu">Rule-based on your journal data — not an AI model, no invented numbers.</p><ul>${pts.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`;
+ }
+ function leaderboard(){
+  if(typeof S==='undefined'||S.ws!=='team')return '';
+  const m={};closed().forEach(t=>{const v=t.byName||'Member';(m[v]=m[v]||[]).push(t)});
+  const rows=Object.entries(m).sort((a,b)=>sumR(b[1])-sumR(a[1])).map(([v,ts],i)=>`<tr><td>${i+1}. ${esc(v)}</td><td>${ts.length}</td><td>${winPct(ts)}</td><td class="${sumR(ts)>=0?'pos':'neg'}">${fmt(sumR(ts))}R</td><td>${fmt(ts.reduce((a,t)=>a+pl(t),0))}</td></tr>`).join('');
+  return `<div class="card"><b style="font-size:15px">Team leaderboard</b>${rows?`<div class="wrap"><table><tr><th>Member</th><th>Closed</th><th>Win rate</th><th>Net R</th><th>Net P&L</th></tr>${rows}</table></div>`:'<p class="mu">No closed team trades yet.</p>'}</div>`;
+ }
+ function alerts(){
+  let list=[];try{list=JSON.parse(localStorage.getItem('decodeAlerts')||'[]')}catch(e){}
+  return `<div class="card"><b style="font-size:15px">Price alerts (local)</b><p class="mu">Saved on this device only. decode has no live price feed, so check your chart — no push notification is sent.</p>
+  ${list.map((a,i)=>`<div class="row" style="justify-content:space-between"><span>${esc(a.pair)} @ ${esc(a.price)} ${a.note?'· '+esc(a.note):''}</span><button type="button" data-pro="delalert" data-i="${i}">Delete</button></div>`).join('')||'<p class="mu">No alerts saved.</p>'}
+  <div class="f" style="margin-top:8px"><label>Pair<input id="al-pair" placeholder="XAUUSD"></label><label>Price<input id="al-price" type="number" step="any" placeholder="2650"></label><label>Note<input id="al-note" placeholder="Breakout"></label></div>
+  <button type="button" class="pri" data-pro="addalert" style="margin-top:8px">Save alert</button></div>`;
+ }
+ function news(){
+  return `<div class="card"><b style="font-size:15px">News calendar</b><p class="mu">Check high-impact (red) news before trading. Times on these sites — set timezone to IST.</p><div class="row"><a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener"><button type="button">Forex Factory</button></a><a href="https://www.investing.com/economic-calendar/" target="_blank" rel="noopener"><button type="button">Investing.com</button></a></div></div>`;
+ }
+ function funded(){
+  if(typeof S==='undefined'||S.ws!=='personal'||!S.accts||!S.accts.length)return '';
+  const rows=S.accts.map(a=>{
+   const ts=closed().filter(t=>t.acct===a.id||t.account_id===a.id),net=ts.reduce((x,t)=>x+pl(t),0),size=num(a.size)||0,target=size*0.08;
+   const pct=target?Math.max(0,Math.min(100,net/target*100)):0;
+   return `<div style="margin-top:10px"><div class="row" style="justify-content:space-between"><span>${esc(a.prop)} · ${esc(a.name)} <span class="mu">${esc(a.phase||a.status||'')}</span></span><span class="${net>=0?'pos':'neg'}">${fmt(net)} / ${fmt(target)} target</span></div><div class="bt"><div class="bf" style="width:${pct}%"></div></div><span class="mu">${ts.length} closed trades · ${fmt(pct)}% of an 8% profit target (check your firm rules)</span></div>`;
+  }).join('');
+  return `<div class="card pro" id="pro-funded"><b style="font-size:15px">Funded challenge tracker</b>${rows}</div>`;
+ }
+ function extraHTML(){
+  return `<h2>Insights</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">${weekReport()}${riskWarn()}${goal()}${streaks()}</div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-top:12px">${groupTable('Session stats','session')}${groupTable('Emotion stats','emotion')}${groupTable('Mistake tags','mistakeTag',mistakeOf)}</div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-top:12px">${review()}${leaderboard()}${news()}${alerts()}</div>
+  <div class="row" style="margin-top:12px"><button type="button" data-pro="print">Export / Print PDF</button><span class="mu">Opens print — choose “Save as PDF”.</span></div>`;
+ }
+ function formTags(){
+  const app=$('#app');if(!app||$('#emotion')||!$('#mistakes'))return;
+  const t=(typeof S!=='undefined'&&S.form)||{};
+  const fs=document.createElement('fieldset');fs.id='pro-form-tags';
+  fs.innerHTML=`<legend>Emotion & mistake</legend><div class="f">
+   <label>Emotion<select id="emotion">${EMOTIONS.map(x=>`<option ${t.emotion===x?'selected':''}>${x}</option>`).join('')}</select></label>
+   <label>Mistake tag<select id="mistakeTag">${MISTAKES.map(x=>`<option ${t.mistakeTag===x?'selected':''}>${x}</option>`).join('')}</select></label></div>`;
+  const review=$('#mistakes').closest('fieldset');if(review)review.after(fs);
+ }
+ function inject(){
+  const app=$('#app');if(!app||document.body.classList.contains('gate'))return;
+  const h1=app.querySelector('h1')?.textContent||'';
+  formTags();
+  if(h1==='Overview'&&!$('#pro-extra')){const d=document.createElement('div');d.id='pro-extra';d.className='pro';d.innerHTML=extraHTML();app.appendChild(d)}
+  if(h1==='Strategy Analytics'&&!$('#pro-extra')){const d=document.createElement('div');d.id='pro-extra';d.className='pro';d.innerHTML=extraHTML();app.appendChild(d)}
+  if(h1==='Settings'&&!$('#pro-funded')){const h=funded();if(h){const d=document.createElement('div');d.innerHTML=h;app.appendChild(d.firstChild)}}
+ }
+ document.addEventListener('click',e=>{
+  const b=e.target&&e.target.closest?e.target.closest('[data-pro]'):null;if(!b)return;
+  e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+  const a=b.dataset.pro;
+  if(a==='print')window.print();
+  if(a==='addalert'){
+   const pair=($('#al-pair')||{}).value?.trim(),price=($('#al-price')||{}).value?.trim(),note=($('#al-note')||{}).value?.trim();
+   if(!pair||!price)return;
+   let list=[];try{list=JSON.parse(localStorage.getItem('decodeAlerts')||'[]')}catch(x){}
+   list.push({pair:pair.toUpperCase(),price,note,at:Date.now()});localStorage.setItem('decodeAlerts',JSON.stringify(list));
+   const d=$('#pro-extra');if(d){d.innerHTML=extraHTML()}
+  }
+  if(a==='delalert'){
+   let list=[];try{list=JSON.parse(localStorage.getItem('decodeAlerts')||'[]')}catch(x){}
+   list.splice(+b.dataset.i,1);localStorage.setItem('decodeAlerts',JSON.stringify(list));
+   const d=$('#pro-extra');if(d){d.innerHTML=extraHTML()}
+  }
+ },true);
+ document.addEventListener('change',e=>{
+  if(e.target.id==='pro-goal'){localStorage.setItem('decodeGoalR',e.target.value);const d=$('#pro-extra');if(d)d.innerHTML=extraHTML()}
+  if(e.target.id==='pro-dlimit'){localStorage.setItem('decodeDailyLossLimit',e.target.value);const d=$('#pro-extra');if(d)d.innerHTML=extraHTML()}
+ },true);
+ new MutationObserver(()=>setTimeout(inject,60)).observe(document.body,{childList:true,subtree:true});
+ setTimeout(inject,700);
 })();
