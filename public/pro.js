@@ -436,14 +436,16 @@
  function inject(){
   const app=$('#app');if(!app||document.body.classList.contains('gate'))return;
   const h1=app.querySelector('h1')?.textContent||'';
-  if((h1==='Overview'||h1==='News')&&!$('#price-ticker')){
+  // Prices live in one section only: Overview (not News).
+  if(h1!=='Overview'){$('#price-ticker')?.remove();return}
+  if(!$('#price-ticker')){
    const d=document.createElement('div');d.innerHTML=cardHTML();
    const ph=app.querySelector('.ph');
    if(ph)ph.after(d.firstChild);else app.prepend(d.firstChild);
    loadPrices(true);
   }
  }
- setInterval(()=>{const h1=document.querySelector('#app h1')?.textContent;if(h1==='Overview'||h1==='News')loadPrices(false)},45000);
+ setInterval(()=>{const h1=document.querySelector('#app h1')?.textContent;if(h1==='Overview')loadPrices(false)},45000);
  new MutationObserver(()=>setTimeout(inject,60)).observe(document.body,{childList:true,subtree:true});
  setTimeout(inject,800);
 })();
