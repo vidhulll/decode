@@ -378,3 +378,64 @@
  new MutationObserver(()=>setTimeout(inject,60)).observe(document.body,{childList:true,subtree:true});
  setTimeout(inject,700);
 })();
+
+// Free prices 2027-01-02: Binance Vision crypto live, gold-api indicative,
+// open.er-api forex daily reference (labelled, not live). No key, no paid.
+(function(){
+ const $=s=>document.querySelector(s);
+ const ist=()=>new Date().toLocaleString('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true});
+ const money=(v,d=2)=>v==null||!isFinite(v)?'–':'$'+Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+ let busy=false,at=0,cache=null;
+ function cardHTML(){
+  return `<div class="card pro" id="price-ticker"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:15px">Prices</b><span class="mu" id="price-updated">${cache?'Updated '+cache.at+' IST':'Loading free prices…'}</span></div>
+  <div class="grid" id="price-grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top:10px">${cache?cache.html:'<p class="mu">BTC · ETH · Gold · Silver · Forex</p>'}</div>
+  <p class="mu" style="margin-top:8px">BTC/ETH live via Binance Vision · Gold/Silver indicative via gold-api.com · EURUSD/GBPUSD/USDJPY/USDINR daily reference via open.er-api.com (not live, updates ~daily). Not broker prices — check your chart before trading. Auto-refresh 45s.</p></div>`;
+ }
+ function cell(name,price,sub,cls=''){
+  return `<div class="card" style="padding:12px"><span class="mu">${name}</span><b style="display:block;font-size:18px" class="${cls}">${price}</b><span class="mu">${sub}</span></div>`;
+ }
+ async function loadPrices(force){
+  if(busy||(!force&&Date.now()-at<40000))return; busy=true; at=Date.now();
+  const out={};
+  try{
+   const rs=await Promise.all(['BTCUSDT','ETHUSDT'].map(s=>fetch('https://data-api.binance.vision/api/v3/ticker/24hr?symbol='+s+'&_='+Date.now(),{cache:'no-store'}).then(r=>r.json())));
+   rs.forEach((j,i)=>{out[i?'ETH':'BTC']={p:parseFloat(j.lastPrice),c:parseFloat(j.priceChangePercent)}});
+  }catch(e){}
+  try{
+   const rs=await Promise.all(['XAU','XAG'].map(s=>fetch('https://api.gold-api.com/price/'+s+'?_='+Date.now(),{cache:'no-store'}).then(r=>r.json())));
+   rs.forEach((j,i)=>{out[i?'XAG':'XAU']={p:parseFloat(j.price)}});
+  }catch(e){}
+  try{
+   const j=await fetch('https://open.er-api.com/v6/latest/USD?_='+Date.now(),{cache:'no-store'}).then(r=>r.json());
+   if(j&&j.rates){out.FX={eur:1/j.rates.EUR,gbp:1/j.rates.GBP,jpy:j.rates.JPY,inr:j.rates.INR}}
+  }catch(e){}
+  const pct=v=>v==null||!isFinite(v)?'live':(v>=0?'+':'')+v.toFixed(2)+'% 24h · live';
+  const html=[
+   cell('BTCUSD',money(out.BTC?.p,0),pct(out.BTC?.c),(out.BTC?.c??0)>=0?'pos':'neg'),
+   cell('ETHUSD',money(out.ETH?.p,0),pct(out.ETH?.c),(out.ETH?.c??0)>=0?'pos':'neg'),
+   cell('XAUUSD Gold',money(out.XAU?.p),'indicative'),
+   cell('XAGUSD Silver',money(out.XAG?.p),'indicative'),
+   cell('EURUSD',out.FX?out.FX.eur.toFixed(4):'–','daily reference'),
+   cell('GBPUSD',out.FX?out.FX.gbp.toFixed(4):'–','daily reference'),
+   cell('USDJPY',out.FX?out.FX.jpy.toFixed(2):'–','daily reference'),
+   cell('USDINR',out.FX?'₹'+out.FX.inr.toFixed(2):'–','daily reference')
+  ].join('');
+  cache={html,at:ist()};
+  document.querySelectorAll('#price-grid').forEach(g=>g.innerHTML=html);
+  document.querySelectorAll('#price-updated').forEach(g=>g.textContent='Updated '+cache.at+' IST');
+  busy=false;
+ }
+ function inject(){
+  const app=$('#app');if(!app||document.body.classList.contains('gate'))return;
+  const h1=app.querySelector('h1')?.textContent||'';
+  if((h1==='Overview'||h1==='News')&&!$('#price-ticker')){
+   const d=document.createElement('div');d.innerHTML=cardHTML();
+   const ph=app.querySelector('.ph');
+   if(ph)ph.after(d.firstChild);else app.prepend(d.firstChild);
+   loadPrices(true);
+  }
+ }
+ setInterval(()=>{const h1=document.querySelector('#app h1')?.textContent;if(h1==='Overview'||h1==='News')loadPrices(false)},45000);
+ new MutationObserver(()=>setTimeout(inject,60)).observe(document.body,{childList:true,subtree:true});
+ setTimeout(inject,800);
+})();
